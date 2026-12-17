@@ -1,0 +1,639 @@
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..b568bc7
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,29 @@
++# Copy to .env and fill in. Only ANTHROPIC_API_KEY is required.
++# Relative paths resolve from the repo root.
++
++# --- Required ---
++ANTHROPIC_API_KEY=
++
++# --- Claude model (optional) ---
++# ANTHROPIC_MODEL=claude-sonnet-4-6
++
++# --- Binaries (optional: leave commented out if they are on your PATH) ---
++# FFMPEG_BIN=backend/bin/ffmpeg.exe
++# FFPROBE_BIN=backend/bin/ffprobe.exe
++# YTDLP_BIN=backend/bin/yt-dlp.exe
++
++# --- Transcription: faster-whisper (default) ---
++# Set this if "python" is not the interpreter that has faster-whisper installed
++# PYTHON_BIN=.venv/bin/python
++
++# --- Transcription: whisper.cpp (optional, replaces faster-whisper; set both) ---
++# WHISPER_BIN=backend/bin/whisper-cli.exe
++# WHISPER_MODEL=backend/bin/ggml-base.en.bin
++
++# --- Shot detection sensitivity, 0-1 (optional; lower finds more cuts) ---
++# SCENE_THRESHOLD=0.4
++
++# --- Canva (optional) ---
++# CANVA_CLIENT_ID=
++# CANVA_CLIENT_SECRET=
++# CANVA_REDIRECT_URI=http://127.0.0.1:3001/api/canva/callback
+diff --git a/.gitignore b/.gitignore
+index 4ad0bdd..b333b01 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -7,4 +7,5 @@ frontend/dist/
+ backend/db/canva-token.json
+ backend/db/*.db*
+ backend/db/canva-pending.json
+-backend/downloads
+\ No newline at end of file
++backend/downloads
++.venv/
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..52edda1
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,188 @@
++# MovieReelAI
++
++Turn a 2–3 minute movie clip into vertical reels for Instagram, YouTube Shorts and Facebook. Runs locally.
++
++Paste a video URL. MovieReelAI transcribes it, asks Claude for the 3–5 best moments, and renders each one as a 15–45 second, 1080×1920 MP4. You review, trim and reframe the clips in the browser, then upload them yourself or send them to Canva for captions.
++
++## How it works
++
++| Step | What happens | Tool |
++| --- | --- | --- |
++| 1. Ingest | Downloads the video | yt-dlp |
++| 2. Analyze | Finds shot changes, extracts audio | FFmpeg |
++| 3. Transcribe | Gets a timestamp for every word | faster-whisper or whisper.cpp |
++| 4. Select | Picks the best moments from the transcript | Claude API |
++| 5. Render | Cuts on silences, crops to 9:16, evens out loudness | FFmpeg |
++| 6. Review | You edit, approve or reject each clip | Browser |
++| 7. Hand off | Creates Canva designs, or lists the finished files | Canva (optional) |
++
++Video and audio stay on your computer unless you connect Canva. Only the transcript text is sent to the Claude API.
++
++## Requirements
++
++- [Node.js](https://nodejs.org) 22 or newer
++- [FFmpeg](https://ffmpeg.org/download.html), including `ffprobe`
++- [yt-dlp](https://github.com/yt-dlp/yt-dlp), kept up to date
++- [Deno](https://deno.com), which yt-dlp needs for YouTube
++- [Python](https://www.python.org) 3.9 or newer, for faster-whisper
++- An [Anthropic API key](https://platform.claude.com) (usage is billed to your account)
++
++**Windows**
++
++```powershell
++winget install OpenJS.NodeJS.LTS
++winget install Gyan.FFmpeg
++winget install yt-dlp.yt-dlp
++winget install DenoLand.Deno
++winget install Python.Python.3.12
++```
++
++**macOS**
++
++```bash
++brew install node ffmpeg yt-dlp deno python
++```
++
++**Linux:** install FFmpeg and Python from your package manager, and the rest from the links above. Distro packages of yt-dlp are often too old for YouTube.
++
++Open a new terminal afterwards so the commands are found.
++
++## Setup
++
++**1. Get the code**
++
++```bash
++git clone https://github.com/aidenaap/MovieReelAI.git
++cd MovieReelAI
++npm install
++```
++
++**2. Install faster-whisper**
++
++Windows:
++
++```powershell
++python -m venv .venv
++.venv\Scripts\python -m pip install faster-whisper
++```
++
++macOS and Linux:
++
++```bash
++python3 -m venv .venv
++.venv/bin/python -m pip install faster-whisper
++```
++
++**3. Create your `.env`**
++
++```bash
++cp .env.example .env
++```
++
++Open `.env` and set these two values:
++
++```ini
++ANTHROPIC_API_KEY=your-key-here
++# Windows: .venv/Scripts/python.exe
++PYTHON_BIN=.venv/bin/python
++```
++
++**4. Start it**
++
++```bash
++npm run dev
++```
++
++Open <http://localhost:5173>. The first job also downloads the speech model, so it takes longer.
++
++## Usage
++
++1. Open **New**, paste a video URL and click **Create job**.
++2. When the job reaches `awaiting_review`, open it.
++3. Adjust each clip, click **Save & re-render** if you changed it, then **Approve** or **Reject**.
++4. Click **Finish review**.
++
++Without Canva, the next screen lists your finished files, saved in `work/<job id>/clips/`. With Canva, see [below](#canva-optional).
++
++**Download as-is** on the New page saves a video as MP4 or MP3 without creating a job.
++
++### Editor
++
++- **Trim:** drag the white timeline handles, or use the transcript. Cuts snap to whole words.
++- **Crop:** drag the preview to reframe the current shot. **Blur fill** keeps the whole frame over a blurred background.
++- **Pan:** move the framing within a shot, for up to 2 seconds.
++
++| Key | Action |
++| --- | --- |
++| `Space` | Play or pause |
++| `←` / `→` | Move one frame |
++| `Shift` + `←` / `→` | Move one second |
++| `I` / `O` | Set the in or out point |
++
++### Use a local file
++
++The page only accepts URLs, but the API also takes a path on your computer. With the app running:
++
++```bash
++curl -X POST http://localhost:3001/api/jobs -H "Content-Type: application/json" -d '{"sourcePath": "/full/path/to/clip.mp4"}'
++```
++
++```powershell
++Invoke-RestMethod http://localhost:3001/api/jobs -Method Post -ContentType "application/json" -Body '{"sourcePath": "C:/full/path/to/clip.mp4"}'
++```
++
++## Configuration
++
++All settings live in `.env`. Relative paths start from the repo root.
++
++| Variable | Default | Purpose |
++| --- | --- | --- |
++| `ANTHROPIC_API_KEY` | none | **Required.** Used to pick moments |
++| `ANTHROPIC_MODEL` | `claude-sonnet-4-6` | Claude model to use |
++| `PYTHON_BIN` | `python` | Python that has faster-whisper installed |
++| `FFMPEG_BIN`, `FFPROBE_BIN`, `YTDLP_BIN` | found on `PATH` | Set only if they are installed elsewhere |
++| `WHISPER_BIN`, `WHISPER_MODEL` | none | Set both to use whisper.cpp instead of faster-whisper |
++| `SCENE_THRESHOLD` | `0.4` | Shot detection, 0–1. Lower finds more cuts |
++| `CANVA_CLIENT_ID`, `CANVA_CLIENT_SECRET`, `CANVA_REDIRECT_URI` | none | Canva connection |
++
++### Canva (optional)
++
++1. Create an integration in the [Canva Developer Portal](https://www.canva.com/developers/).
++2. Enable these scopes: `asset:read`, `asset:write`, `design:content:read`, `design:content:write`, `design:meta:read`.
++3. Add this redirect URL. Use `127.0.0.1`, not `localhost`: `http://127.0.0.1:3001/api/canva/callback`
++4. Put the client ID, client secret and redirect URL in `.env`, then restart the app.
++5. Open <http://localhost:3001/api/canva/connect> and approve access.
++
++Connect before you finish a review. The app then uploads each approved clip and creates a blank 1080×1920 design for it. Open the design, drag the clip in from **Uploads** and add captions. Back in the app, **Pull exports** saves the results to `output/`.
++
++## Troubleshooting
++
++| Problem | Fix |
++| --- | --- |
++| `yt-dlp failed to start` or `ffmpeg failed to start` | Open a new terminal, or set the full path in `.env` |
++| YouTube download fails or formats are missing | Update yt-dlp and check that `deno --version` works |
++| `No module named 'faster_whisper'` | Point `PYTHON_BIN` at the Python in `.venv` |
++| Job fails at `selectMoments` | Check `ANTHROPIC_API_KEY` and your API credit |
++| Port 3001 or 5173 is in use | Stop the other program. The app expects both ports |
++
++Failed jobs have a **Retry** button that resumes from the step that failed.
++
++## Development
++
++```text
++backend/     Express API, job queue, pipeline, SQLite database, tests
++frontend/    React + Vite + Tailwind CSS
++scripts/     PowerShell helpers for the API
++work/        Files for each job (created at runtime)
++output/      Finished Canva exports (created at runtime)
++```
++
++```bash
++npm test                                # backend tests
++npm run build --workspace=frontend      # production build of the frontend
++```
++
++## Before you use it
++
++- **Keep it local.** The app has no login, so don't expose its ports to the internet or an untrusted network.
++- **Respect copyright.** Only download and post content you have the right to use, and follow each platform's terms.
+diff --git a/backend/lib/download.js b/backend/lib/download.js
+index 20a5058..2c3ab9f 100644
+--- a/backend/lib/download.js
++++ b/backend/lib/download.js
+@@ -3,21 +3,20 @@ import fs from 'node:fs';
+ import path from 'node:path';
+ import { fileURLToPath } from 'node:url';
+ import express from 'express';
++import { BIN, FFMPEG_ARGS } from '../services/ytdlp.js';
+ 
+ const __dirname = path.dirname(fileURLToPath(import.meta.url));
+-const BIN = path.join(__dirname, '..', 'bin');
+-const YTDLP = path.join(BIN, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
+ const DOWNLOADS = path.join(__dirname, '..', 'downloads');
+ 
+ function ytdlp(url, format = 'mp4') {
+   fs.mkdirSync(DOWNLOADS, { recursive: true });
+   const args = [
+-    '--no-playlist', ...FORMATS[format], '--ffmpeg-location', BIN,
++    '--no-playlist', ...FORMATS[format], ...FFMPEG_ARGS,
+     '--restrict-filenames', '-o', path.join(DOWNLOADS, '%(title).80B [%(id)s].%(ext)s'),
+     '--print', 'after_move:filepath', '--no-simulate', url
+   ];
+   return new Promise((resolve, reject) => {
+-    const p = spawn(YTDLP, args, { windowsHide: true });
++    const p = spawn(BIN, args, { windowsHide: true });
+     let out = '', err = '';
+     p.stdout.on('data', (d) => (out += d));
+     p.stderr.on('data', (d) => (err += d));
+diff --git a/backend/package.json b/backend/package.json
+index d767daf..47d47ec 100644
+--- a/backend/package.json
++++ b/backend/package.json
+@@ -10,7 +10,7 @@
+   },
+   "dependencies": {
+     "@anthropic-ai/sdk": "^0.57.0",
+-    "better-sqlite3": "^11.1.2",
++    "better-sqlite3": "^12.11.1",
+     "dotenv": "^16.4.5",
+     "express": "^4.19.2"
+   }
+diff --git a/backend/services/fasterwhipser.py b/backend/services/fasterwhisper.py
+similarity index 100%
+rename from backend/services/fasterwhipser.py
+rename to backend/services/fasterwhisper.py
+diff --git a/backend/services/whisper.js b/backend/services/whisper.js
+index c8f8224..967b9ba 100644
+--- a/backend/services/whisper.js
++++ b/backend/services/whisper.js
+@@ -9,7 +9,8 @@ const resolveBin = (v) => (v ? (path.isAbsolute(v) ? v : path.resolve(ROOT, v))
+ 
+ const WHISPER = resolveBin(process.env.WHISPER_BIN);
+ const MODEL = resolveBin(process.env.WHISPER_MODEL);
+-const PYTHON = process.env.PYTHON_BIN || "python";
++const py = process.env.PYTHON_BIN || "python";
++const PYTHON = /[\\/]/.test(py) ? path.resolve(ROOT, py) : py;
+ 
+ export async function transcribe(wavPath, outJsonPath) {
+   let raw;
+@@ -38,7 +39,8 @@ async function runWhisperCpp(wavPath) {
+ 
+ async function runFasterWhisper(wavPath) {
+   const script = path.join(here, "fasterwhisper.py");
+-  const { stdout } = await run(PYTHON, [script, wavPath]);
++  // first run downloads the model silently, so allow a longer quiet period
++  const { stdout } = await run(PYTHON, [script, wavPath], { stallMs: 600000 });
+   return { kind: "fasterwhisper", data: JSON.parse(stdout) };
+ }
+ 
+diff --git a/backend/services/ytdlp.js b/backend/services/ytdlp.js
+index e7de2dc..824d5c3 100644
+--- a/backend/services/ytdlp.js
++++ b/backend/services/ytdlp.js
+@@ -5,10 +5,15 @@ import { ROOT } from "../lib/paths.js";
+ import { logger } from "../lib/logger.js";
+ 
+ const log = logger("ytdlp");
++const isPath = (v) => /[\\/]/.test(v ?? "");
+ const raw = process.env.YTDLP_BIN || "yt-dlp";
+-const BIN = /[\\/]/.test(raw)
+-  ? (path.isAbsolute(raw) ? raw : path.resolve(ROOT, raw))
+-  : raw;
++export const BIN = isPath(raw) ? path.resolve(ROOT, raw) : raw;
++
++// Only override ffmpeg when .env gives a real path; otherwise yt-dlp finds it on PATH
++const ffmpeg = process.env.FFMPEG_BIN;
++export const FFMPEG_ARGS = isPath(ffmpeg)
++  ? ["--ffmpeg-location", path.dirname(path.resolve(ROOT, ffmpeg))]
++  : [];
+ 
+ export async function download(url, destPath) {
+   const tmp = `${destPath}.part.mp4`;
+@@ -21,9 +26,7 @@ export async function download(url, destPath) {
+     "--no-playlist",
+     "--newline",
+     "--no-part",
+-    "--ffmpeg-location", path.dirname(process.env.FFMPEG_BIN
+-      ? path.resolve(ROOT, process.env.FFMPEG_BIN)
+-      : "ffmpeg"),
++    ...FFMPEG_ARGS,
+     "-o", tmp,
+     url
+   ], {
+diff --git a/backend/tests/crop.test.js b/backend/tests/crop.test.js
+index 78dde84..73ad209 100644
+--- a/backend/tests/crop.test.js
++++ b/backend/tests/crop.test.js
+@@ -14,7 +14,7 @@ test("framing jumps at shot boundaries", () => {
+ 
+ test("pan eases from start to end framing", () => {
+   assert.equal(cropAt(shots, 15.9), 0.8);
+-  assert.equal(cropAt(shots, 16.5), 0.6);   // smoothstep midpoint
++  assert.ok(Math.abs(cropAt(shots, 16.5) - 0.6) < 1e-9); // smoothstep midpoint
+   assert.equal(cropAt(shots, 17.5), 0.4);
+ });
+ 
+diff --git a/backend/tests/env.test.js b/backend/tests/env.test.js
+index 4334257..bee0fab 100644
+--- a/backend/tests/env.test.js
++++ b/backend/tests/env.test.js
+@@ -1,17 +1,20 @@
+ import test from "node:test";
+ import assert from "node:assert/strict";
+ import fs from "node:fs";
++import path from "node:path";
+ import "../lib/env.js";
++import { ROOT } from "../lib/paths.js";
+ 
+-test("env file loads from repo root", () => {
+-  const bin = process.env.YTDLP_BIN;
+-  assert.ok(bin, "YTDLP_BIN not set — is /.env present at repo root?");
++const hasEnv = fs.existsSync(path.join(ROOT, ".env"));
++
++test("env file sets ANTHROPIC_API_KEY", { skip: !hasEnv && "no .env yet" }, () => {
++  assert.ok(process.env.ANTHROPIC_API_KEY, "ANTHROPIC_API_KEY is empty in .env");
+ });
+ 
+ test("configured binaries exist on disk", () => {
+   for (const key of ["YTDLP_BIN", "FFMPEG_BIN", "WHISPER_BIN", "WHISPER_MODEL"]) {
+     const v = process.env[key];
+     if (!v || !/[\\/]/.test(v)) continue; // PATH-resolved names skipped
+-    assert.ok(fs.existsSync(v), `${key} points at missing file: ${v}`);
++    assert.ok(fs.existsSync(path.resolve(ROOT, v)), `${key} points at missing file: ${v}`);
+   }
+ });
+\ No newline at end of file
+diff --git a/package-lock.json b/package-lock.json
+index 2905f92..54510e2 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -11,13 +11,16 @@
+       ],
+       "devDependencies": {
+         "concurrently": "^8.2.2"
++      },
++      "engines": {
++        "node": ">=22"
+       }
+     },
+     "backend": {
+       "name": "clipper-backend",
+       "dependencies": {
+         "@anthropic-ai/sdk": "^0.57.0",
+-        "better-sqlite3": "^11.1.2",
++        "better-sqlite3": "^12.11.1",
+         "dotenv": "^16.4.5",
+         "express": "^4.19.2"
+       }
+@@ -1403,14 +1406,17 @@
+       }
+     },
+     "node_modules/better-sqlite3": {
+-      "version": "11.10.0",
+-      "resolved": "https://registry.npmjs.org/better-sqlite3/-/better-sqlite3-11.10.0.tgz",
+-      "integrity": "sha512-EwhOpyXiOEL/lKzHz9AW1msWFNzGc/z+LzeB3/jnFJpxu+th2yqvzsSWas1v9jgs9+xiXJcD5A8CJxAG2TaghQ==",
++      "version": "12.11.1",
++      "resolved": "https://registry.npmjs.org/better-sqlite3/-/better-sqlite3-12.11.1.tgz",
++      "integrity": "sha512-dq9AtApgg5PGFtBzPFSBl3HZQjHok5gaQCM6zh2Yk0aSmDCs1CbnVI8/HgASQkNKsWFpseIO9beg5xxpYhbIfA==",
+       "hasInstallScript": true,
+       "license": "MIT",
+       "dependencies": {
+         "bindings": "^1.5.0",
+         "prebuild-install": "^7.1.1"
++      },
++      "engines": {
++        "node": "20.x || 22.x || 23.x || 24.x || 25.x || 26.x"
+       }
+     },
+     "node_modules/binary-extensions": {
+@@ -1447,9 +1453,9 @@
+       }
+     },
+     "node_modules/body-parser": {
+-      "version": "1.20.6",
+-      "resolved": "https://registry.npmjs.org/body-parser/-/body-parser-1.20.6.tgz",
+-      "integrity": "sha512-p5tAzS57i5MV9fZFDj9LeIiTZEufbSe2eDozP+ElheSUq1m74CRq1jI4mYNDdVs9vQztXFLuk/Gd6BWTdwRJ5g==",
++      "version": "1.20.9",
++      "resolved": "https://registry.npmjs.org/body-parser/-/body-parser-1.20.9.tgz",
++      "integrity": "sha512-FISIQxV5u91Y9gvuFq3q/tA/qTqLJn3AhRcEvyozyhJTh5OBFFtv827AdHU7Rbyct4r+Ba1/99oFa1Y3yuFsdw==",
+       "license": "MIT",
+       "dependencies": {
+         "bytes": "~3.1.2",
+@@ -1460,7 +1466,7 @@
+         "http-errors": "~2.0.1",
+         "iconv-lite": "~0.4.24",
+         "on-finished": "~2.4.1",
+-        "qs": "~6.15.1",
++        "qs": "~6.16.0",
+         "raw-body": "~2.5.3",
+         "type-is": "~1.6.18",
+         "unpipe": "~1.0.0"
+@@ -1485,6 +1491,22 @@
+       "integrity": "sha512-Tpp60P6IUJDTuOq/5Z8cdskzJujfwqfOTkrwIwj7IRISpnkJnT6SyJ4PCPnGMoFjC9ddhal5KVIYtAt97ix05A==",
+       "license": "MIT"
+     },
++    "node_modules/body-parser/node_modules/qs": {
++      "version": "6.16.3",
++      "resolved": "https://registry.npmjs.org/qs/-/qs-6.16.3.tgz",
++      "integrity": "sha512-sW09qAaIaVrB8p5tTWxx32sY5b0gZnF2tMBX/vwlv4iv5lvri8GnpYWKRKunDgrOF0YgjFZOPvUh8/QMmYhoww==",
++      "license": "BSD-3-Clause",
++      "dependencies": {
++        "es-define-property": "^1.0.1",
++        "side-channel": "^1.1.1"
++      },
++      "engines": {
++        "node": ">=0.6"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/ljharb"
++      }
++    },
+     "node_modules/braces": {
+       "version": "3.0.3",
+       "resolved": "https://registry.npmjs.org/braces/-/braces-3.0.3.tgz",
+@@ -1823,19 +1845,6 @@
+       "integrity": "sha512-NXdYc3dLr47pBkpUCHtKSwIOQXLVn8dZEuywboCOJY/osA0wFSLlSawr3KN8qXJEyX66FcONTH8EIlVuK0yyFA==",
+       "license": "MIT"
+     },
+-    "node_modules/cssesc": {
+-      "version": "3.0.0",
+-      "resolved": "https://registry.npmjs.org/cssesc/-/cssesc-3.0.0.tgz",
+-      "integrity": "sha512-/Tb/JcjK111nNScGob5MNtsntNM1aCNUDipB/TkwZFhyDrrE47SOx/18wF2bbjgc3ZzCSKW1T5nt5EbFoAz/Vg==",
+-      "dev": true,
+-      "license": "MIT",
+-      "bin": {
+-        "cssesc": "bin/cssesc"
+-      },
+-      "engines": {
+-        "node": ">=4"
+-      }
+-    },
+     "node_modules/date-fns": {
+       "version": "2.30.0",
+       "resolved": "https://registry.npmjs.org/date-fns/-/date-fns-2.30.0.tgz",
+@@ -2816,9 +2825,9 @@
+       }
+     },
+     "node_modules/nanoid": {
+-      "version": "3.3.16",
+-      "resolved": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.16.tgz",
+-      "integrity": "sha512-bzlKTyNJ7+LdGIIwy8ijFpIqEQIvafahV7eYykJ8Cvh42EdJeODoJ6gUJXpQJvej1BddH8OqTXZNE/KfbWAu8Q==",
++      "version": "3.3.20",
++      "resolved": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz",
++      "integrity": "sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==",
+       "dev": true,
+       "funding": [
+         {
+@@ -2862,9 +2871,9 @@
+       }
+     },
+     "node_modules/node-abi/node_modules/semver": {
+-      "version": "7.8.5",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
+-      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
++      "version": "7.8.6",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
++      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+       "license": "ISC",
+       "bin": {
+         "semver": "bin/semver.js"
+@@ -3151,13 +3160,12 @@
+       }
+     },
+     "node_modules/postcss-selector-parser": {
+-      "version": "6.1.4",
+-      "resolved": "https://registry.npmjs.org/postcss-selector-parser/-/postcss-selector-parser-6.1.4.tgz",
+-      "integrity": "sha512-bIoJLOmjCO1S9XdY/DcnR5hJxvrDir1PbGChrzXG3vw0/FOliy/fA3dmdhQ441kah4gKv+TwckGzex6wNS5cnQ==",
++      "version": "6.1.6",
++      "resolved": "https://registry.npmjs.org/postcss-selector-parser/-/postcss-selector-parser-6.1.6.tgz",
++      "integrity": "sha512-BK87/Qgti3DIcgS2PaCVoteFIkjIFvCJBizZDIVSjdlFNg4Jv+SRqbN2JONb/qQUH4ZFqfXYF+izg15W2HVRvA==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+-        "cssesc": "^3.0.0",
+         "util-deprecate": "^1.0.2"
+       },
+       "engines": {
+@@ -3199,9 +3207,9 @@
+       }
+     },
+     "node_modules/proxy-addr": {
+-      "version": "2.0.7",
+-      "resolved": "https://registry.npmjs.org/proxy-addr/-/proxy-addr-2.0.7.tgz",
+-      "integrity": "sha512-llQsMLSUDUPT44jdrU/O37qlnifitDP+ZwrmmZcoSKyLKvtZxpyV0n2/bD/N4tBAAZ/gJEdZU7KMraoK1+XYAg==",
++      "version": "2.0.8",
++      "resolved": "https://registry.npmjs.org/proxy-addr/-/proxy-addr-2.0.8.tgz",
++      "integrity": "sha512-5nnx0yGyVUcY6t9RnWcARWtwT9F1D8O9rt08htPvnd49W1IgZtmLkhu9WfMzQj1cFxjHIO6connUNVW5k7AVyQ==",
+       "license": "MIT",
+       "dependencies": {
+         "forwarded": "0.2.0",
+@@ -3209,6 +3217,10 @@
+       },
+       "engines": {
+         "node": ">= 0.10"
++      },
++      "funding": {
++        "type": "opencollective",
++        "url": "https://opencollective.com/express"
+       }
+     },
+     "node_modules/pump": {
+@@ -3222,9 +3234,9 @@
+       }
+     },
+     "node_modules/qs": {
+-      "version": "6.15.3",
+-      "resolved": "https://registry.npmjs.org/qs/-/qs-6.15.3.tgz",
+-      "integrity": "sha512-O9gl3zCl5h5blw1KGUzQKhA5oUXSl8rwUIM5o0S3nCXMliSvy5Dzx7/DJcI+SwgICv+IneSZwhBh1oSyEHA71A==",
++      "version": "6.15.5",
++      "resolved": "https://registry.npmjs.org/qs/-/qs-6.15.5.tgz",
++      "integrity": "sha512-dmxWJRhqX480YWMlVsmoEfCrYHEC2uf4jaZCH5V7sKUEJq/rUjD/0v2LIOrGRZqysRf6zgfaELNOFmPfiJYxUg==",
+       "license": "BSD-3-Clause",
+       "dependencies": {
+         "es-define-property": "^1.0.1",
+@@ -3527,9 +3539,9 @@
+       }
+     },
+     "node_modules/semver": {
+-      "version": "6.3.1",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.1.tgz",
+-      "integrity": "sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==",
++      "version": "6.3.2",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.2.tgz",
++      "integrity": "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==",
+       "dev": true,
+       "license": "ISC",
+       "bin": {
+@@ -3597,9 +3609,9 @@
+       "license": "ISC"
+     },
+     "node_modules/shell-quote": {
+-      "version": "1.10.0",
+-      "resolved": "https://registry.npmjs.org/shell-quote/-/shell-quote-1.10.0.tgz",
+-      "integrity": "sha512-w1aiOKwKuRgtwAReIIj89puqg+I7GvX4IbLrvmhXbzQsj1+Zwi4VO3+fa6ZF91TWSjIxoEkKnMeHcLEODK5ZXA==",
++      "version": "1.12.0",
++      "resolved": "https://registry.npmjs.org/shell-quote/-/shell-quote-1.12.0.tgz",
++      "integrity": "sha512-PcByqNyT/38F2kDNi006HAMRJaULuBzq/FOsw3qdZvX/GA9W/jamDaRskgHjubHiftXK5sIFxLNkvrXUwcof6Q==",
+       "dev": true,
+       "license": "MIT",
+       "engines": {
+@@ -3727,13 +3739,13 @@
+       }
+     },
+     "node_modules/source-map-js": {
+-      "version": "1.2.1",
+-      "resolved": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.1.tgz",
+-      "integrity": "sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA==",
++      "version": "1.3.0",
++      "resolved": "https://registry.npmjs.org/source-map-js/-/source-map-js-1.3.0.tgz",
++      "integrity": "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==",
+       "dev": true,
+       "license": "BSD-3-Clause",
+       "engines": {
+-        "node": ">=0.10.0"
++        "node": ">=6.0.0"
+       }
+     },
+     "node_modules/spawn-command": {
+diff --git a/package.json b/package.json
+index 6c6a83d..c43b2e0 100644
+--- a/package.json
++++ b/package.json
+@@ -2,11 +2,13 @@
+   "name": "clipper",
+   "private": true,
+   "type": "module",
++  "engines": { "node": ">=22" },
+   "workspaces": ["backend", "frontend"],
+   "scripts": {
+     "dev": "concurrently -n back,front -c blue,green \"npm:dev:backend\" \"npm:dev:frontend\"",
+     "dev:backend": "npm run dev --workspace=backend",
+-    "dev:frontend": "npm run dev --workspace=frontend"
++    "dev:frontend": "npm run dev --workspace=frontend",
++    "test": "npm test --workspace=backend"
+   },
+   "devDependencies": {
+     "concurrently": "^8.2.2"

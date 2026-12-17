@@ -9,7 +9,8 @@ const resolveBin = (v) => (v ? (path.isAbsolute(v) ? v : path.resolve(ROOT, v)) 
 
 const WHISPER = resolveBin(process.env.WHISPER_BIN);
 const MODEL = resolveBin(process.env.WHISPER_MODEL);
-const PYTHON = process.env.PYTHON_BIN || "python";
+const py = process.env.PYTHON_BIN || "python";
+const PYTHON = /[\\/]/.test(py) ? path.resolve(ROOT, py) : py;
 
 export async function transcribe(wavPath, outJsonPath) {
   let raw;
@@ -38,7 +39,8 @@ async function runWhisperCpp(wavPath) {
 
 async function runFasterWhisper(wavPath) {
   const script = path.join(here, "fasterwhisper.py");
-  const { stdout } = await run(PYTHON, [script, wavPath]);
+  // first run downloads the model silently, so allow a longer quiet period
+  const { stdout } = await run(PYTHON, [script, wavPath], { stallMs: 600000 });
   return { kind: "fasterwhisper", data: JSON.parse(stdout) };
 }
 

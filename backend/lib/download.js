@@ -3,22 +3,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { BIN, FFMPEG_ARGS } from '../services/ytdlp.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BIN = path.join(__dirname, '..', 'bin');
-const YTDLP = path.join(BIN, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 const DOWNLOADS = path.join(__dirname, '..', 'downloads');
 
 function ytdlp(url, format = 'mp4') {
   fs.mkdirSync(DOWNLOADS, { recursive: true });
-    const { args: fmtArgs, suffix = '' } = FORMATS[format];
-    const args = [
-    '--no-playlist', ...fmtArgs, '--ffmpeg-location', BIN,
+  const { args: fmtArgs, suffix = '' } = FORMATS[format];
+  const args = [
+    '--no-playlist', ...fmtArgs, ...FFMPEG_ARGS,
     '--restrict-filenames', '-o', path.join(DOWNLOADS, `%(title).80B [%(id)s]${suffix}.%(ext)s`),
     '--print', 'after_move:filepath', '--no-simulate', url
   ];
   return new Promise((resolve, reject) => {
-    const p = spawn(YTDLP, args, { windowsHide: true });
+    const p = spawn(BIN, args, { windowsHide: true });
     let out = '', err = '';
     p.stdout.on('data', (d) => (out += d));
     p.stderr.on('data', (d) => (err += d));

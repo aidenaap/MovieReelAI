@@ -2,12 +2,14 @@
   "name": "clipper",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22" },
   "workspaces": ["backend", "frontend"],
   "scripts": {
     "dev": "concurrently -n back,front -c blue,green \"npm:dev:backend\" \"npm:dev:frontend\"",
     "dev:backend": "npm run dev --workspace=backend",
     "dev:frontend": "npm run dev --workspace=frontend",
-    "setup": "powershell -ExecutionPolicy Bypass -File scripts/setup-bin.ps1"
+    "setup": "powershell -ExecutionPolicy Bypass -File scripts/setup-bin.ps1",
+    "test": "npm test --workspace=backend"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

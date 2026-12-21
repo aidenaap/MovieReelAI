@@ -5,10 +5,15 @@ import { ROOT } from "../lib/paths.js";
 import { logger } from "../lib/logger.js";
 
 const log = logger("ytdlp");
+const isPath = (v) => /[\\/]/.test(v ?? "");
 const raw = process.env.YTDLP_BIN || "yt-dlp";
-const BIN = /[\\/]/.test(raw)
-  ? (path.isAbsolute(raw) ? raw : path.resolve(ROOT, raw))
-  : raw;
+export const BIN = isPath(raw) ? path.resolve(ROOT, raw) : raw;
+
+// Only override ffmpeg when .env gives a real path; otherwise yt-dlp finds it on PATH
+const ffmpeg = process.env.FFMPEG_BIN;
+export const FFMPEG_ARGS = isPath(ffmpeg)
+  ? ["--ffmpeg-location", path.dirname(path.resolve(ROOT, ffmpeg))]
+  : [];
 
 export async function download(url, destPath) {
   const tmp = `${destPath}.part.mp4`;
@@ -21,9 +26,8 @@ export async function download(url, destPath) {
     "--no-playlist",
     "--newline",
     "--no-part",
-    "--ffmpeg-location", path.dirname(process.env.FFMPEG_BIN
-      ? path.resolve(ROOT, process.env.FFMPEG_BIN)
-      : "ffmpeg"),
+    "--force-overwrites", // never resume leftovers from a failed attempt
+    ...FFMPEG_ARGS,
     "-o", tmp,
     url
   ], {

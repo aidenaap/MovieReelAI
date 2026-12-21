@@ -14,7 +14,7 @@ test("framing jumps at shot boundaries", () => {
 
 test("pan eases from start to end framing", () => {
   assert.equal(cropAt(shots, 15.9), 0.8);
-  assert.equal(cropAt(shots, 16.5), 0.6);   // smoothstep midpoint
+  assert.ok(Math.abs(cropAt(shots, 16.5) - 0.6) < 1e-9); // smoothstep midpoint
   assert.equal(cropAt(shots, 17.5), 0.4);
 });
 

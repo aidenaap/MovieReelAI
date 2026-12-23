@@ -20,7 +20,8 @@ Video and audio stay on your computer unless you connect Canva. Only the transcr
 
 ## Requirements
 
-- [Node.js](https://nodejs.org) 22 or newer
+- [Git](https://git-scm.com), to download the code
+- [Node.js](https://nodejs.org) 22.12 or newer
 - [FFmpeg](https://ffmpeg.org/download.html), including `ffprobe`
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp), kept up to date
 - [Deno](https://deno.com), which yt-dlp needs for YouTube
@@ -30,6 +31,7 @@ Video and audio stay on your computer unless you connect Canva. Only the transcr
 **Windows**
 
 ```powershell
+winget install Git.Git
 winget install OpenJS.NodeJS.LTS
 winget install Gyan.FFmpeg
 winget install yt-dlp.yt-dlp
@@ -39,13 +41,13 @@ winget install Python.Python.3.12
 
 To skip installing FFmpeg and yt-dlp yourself, run `npm run setup` after `npm install`. It downloads both into `backend/bin`. Then uncomment the three `backend/bin` lines in `.env`.
 
-**macOS**
+**macOS** (needs [Homebrew](https://brew.sh))
 
 ```bash
-brew install node ffmpeg yt-dlp deno python
+brew install git node ffmpeg yt-dlp deno python
 ```
 
-**Linux:** install FFmpeg and Python from your package manager, and the rest from the links above. Distro packages of yt-dlp are often too old for YouTube.
+**Linux:** install Git, FFmpeg and Python from your package manager, and the rest from the links above. Distro packages of yt-dlp are often too old for YouTube.
 
 Open a new terminal afterwards so the commands are found.
 
@@ -140,7 +142,7 @@ All settings live in `.env`. Relative paths start from the repo root.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ANTHROPIC_API_KEY` | none | **Required.** Used to pick moments |
-| `ANTHROPIC_MODEL` | `claude-sonnet-4-6` | Claude model to use |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-6` | Claude model to use |
 | `PYTHON_BIN` | `python` | Python that has faster-whisper installed |
 | `FFMPEG_BIN`, `FFPROBE_BIN`, `YTDLP_BIN` | found on `PATH` | Set only if they are installed elsewhere |
 | `WHISPER_BIN`, `WHISPER_MODEL` | none | Set both to use whisper.cpp instead of faster-whisper |
@@ -165,6 +167,8 @@ Connect before you finish a review. The app then uploads each approved clip and 
 | YouTube download fails or formats are missing | Update yt-dlp and check that `deno --version` works |
 | `No module named 'faster_whisper'` | Point `PYTHON_BIN` at the Python in `.venv` |
 | Job fails at `selectMoments` | Check `ANTHROPIC_API_KEY` and your API credit |
+| `npm.ps1 cannot be loaded because running scripts is disabled` | In PowerShell, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then try again |
+| `Could not locate the bindings file` | Run `npm rebuild better-sqlite3` in the project folder |
 | Port 3001 or 5173 is in use | Stop the other program. The app expects both ports |
 
 Failed jobs have a **Retry** button that resumes from the step that failed.
@@ -188,3 +192,7 @@ npm run build --workspace=frontend      # production build of the frontend
 
 - **Keep it local.** The app has no login, so don't expose its ports to the internet or an untrusted network.
 - **Respect copyright.** Only download and post content you have the right to use, and follow each platform's terms.
+
+## License
+
+[MIT](LICENSE)

@@ -2,7 +2,8 @@
   "name": "clipper",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "license": "MIT",
+  "engines": { "node": ">=22.12" },
   "workspaces": ["backend", "frontend"],
   "scripts": {
     "dev": "concurrently -n back,front -c blue,green \"npm:dev:backend\" \"npm:dev:frontend\"",
@@ -10,6 +11,9 @@
     "dev:frontend": "npm run dev --workspace=frontend",
     "setup": "powershell -ExecutionPolicy Bypass -File scripts/setup-bin.ps1",
     "test": "npm test --workspace=backend"
+  },
+  "allowScripts": {
+    "better-sqlite3": true
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

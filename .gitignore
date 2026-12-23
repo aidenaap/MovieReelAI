@@ -9,3 +9,17 @@ backend/db/*.db*
 backend/db/canva-pending.json
 backend/downloads
 .venv/
+
+# Secrets
+.env.*
+!.env.example
+
+# Local clutter
+.DS_Store
+Thumbs.db
+*.log
+__pycache__/
+.vscode/
+.idea/
+*.patch
+*.zip

@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6";
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-6";
 
 const SYSTEM = `You select the best short-form moments from a movie clip transcript.
 You are given a numbered word list. Respond with ONLY a JSON array, no prose, no markdown fences.
@@ -19,7 +19,7 @@ export async function selectMoments(transcript) {
   const ask = async (extra = "") => {
     const msg = await client.messages.create({
       model: MODEL,
-      max_tokens: 2000,
+      max_tokens: 16000, // includes thinking, which is always on for Sonnet 5.6
       system: SYSTEM,
       messages: [{
         role: "user",

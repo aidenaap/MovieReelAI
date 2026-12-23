@@ -2,6 +2,7 @@ import "./lib/env.js";
 import express from "express";
 import jobsRouter from "./routes/jobs.js";
 import { startWorker } from "./queue/worker.js";
+import { backfillMeta } from "./services/meta.js";
 import clipsRouter from "./routes/clips.js";
 import canvaRouter from "./routes/canva.js";
 import { logger } from "./lib/logger.js";
@@ -35,4 +36,5 @@ const port = process.env.PORT || 3001;
 app.listen(port, () => {
   console.log(`backend listening on :${port}`);
   startWorker();
+  backfillMeta().catch((err) => log.warn(`backfill: ${err.message}`));
 });

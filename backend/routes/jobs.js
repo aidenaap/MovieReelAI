@@ -9,6 +9,7 @@ import { jobDir } from "../lib/paths.js";
 import { buildShots, validateShots } from "../services/crop.js";
 import { renameJob } from "../db/index.js";
 import { ah } from "../lib/asyncHandler.js";
+import { view } from "../services/progress.js";
 
 const router = Router();
 
@@ -48,12 +49,12 @@ router.post("/", (req, res) => {
   res.status(400).json({ error: "provide sourceUrl or sourcePath" });
 });
 
-router.get("/", (req, res) => res.json(Jobs.list()));
+router.get("/", (req, res) => res.json(Jobs.list().map(view)));
 
 router.get("/:id", (req, res) => {
   const job = Jobs.get(req.params.id);
   if (!job) return res.status(404).json({ error: "not found" });
-  res.json({ ...job, events: Jobs.events(job.id) });
+  res.json({ ...view(job), events: Jobs.events(job.id) });
 });
 
 router.post("/:id/retry", (req, res) => {
@@ -209,11 +210,11 @@ router.get("/:id/stream", (req, res) => {
   });
   let last = "";
   const send = () => {
-    const s = JSON.stringify(Jobs.get(id));
-    if (s !== last) { last = s; res.write(`data: ${s}\n\n`); }
+    const s = JSON.stringify(view(Jobs.get(id)));
+    if (s && s !== last) { last = s; res.write(`data: ${s}\n\n`); }
   };
   send();
-  const timer = setInterval(send, 2000);
+  const timer = setInterval(send, 1000);
   req.on("close", () => { clearInterval(timer); res.end(); });
   res.on("error", () => clearInterval(timer));
 });

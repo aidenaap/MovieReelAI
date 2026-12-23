@@ -48,6 +48,11 @@ export const Jobs = {
     logEvent.run(id, "failed", `${stage}: ${error}`);
   },
 
+  setMeta(id, { title = null, duration = null }) {
+    db.prepare("UPDATE jobs SET title = COALESCE(?, title), duration = COALESCE(?, duration) WHERE id = ?")
+      .run(title, duration, id);
+  },
+
   requeue(id) {
     const job = this.get(id);
     const postApproval = ["handoffCanva", "finalize"].includes(job?.failed_stage);
@@ -82,8 +87,9 @@ export const Jobs = {
   },
 };
 
-if (!db.prepare("PRAGMA table_info(jobs)").all().some((c) => c.name === "name")) {
-  db.exec("ALTER TABLE jobs ADD COLUMN name TEXT");
+const columns = db.prepare("PRAGMA table_info(jobs)").all().map((c) => c.name);
+for (const [name, type] of [["name", "TEXT"], ["title", "TEXT"], ["duration", "REAL"]]) {
+  if (!columns.includes(name)) db.exec(`ALTER TABLE jobs ADD COLUMN ${name} ${type}`);
 }
 
 export function renameJob(id, name) {

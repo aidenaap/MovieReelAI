@@ -1,59 +1,152 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client.js";
+import Icon from "../components/Icon.jsx";
+import MiniStrip from "../components/MiniStrip.jsx";
+import Thumb from "../components/Thumb.jsx";
+import { clock, describe, displayName, errorSummary, timeLeft } from "../api/steps.js";
 
-const STATE_COLORS = {
-  awaiting_review: "text-amber-400",
-  approved: "text-emerald-400",
-  published: "text-emerald-400",
-  failed: "text-red-400"
-};
-
-function TrashIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-      strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4 hover:text-red-600">
-      <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5" />
-    </svg>
-  );
-}
+const GROUPS = [
+  ["Needs you", (p) => p.status === "you" || p.status === "failed"],
+  ["Running", (p) => p.status === "active"],
+  ["Done", (p) => p.status === "done"]
+];
 
 function NameCell({ job, onSave }) {
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(job.name ?? "");
+  const [value, setValue] = useState("");
+  const cancelled = useRef(false);
 
-  useEffect(() => { if (!editing) setValue(job.name ?? ""); }, [job.name, editing]);
-
+  const start = () => { cancelled.current = false; setValue(displayName(job)); setEditing(true); };
   const commit = () => {
     setEditing(false);
-    if (value.trim() !== (job.name ?? "")) onSave(value.trim());
+    const next = value.trim();
+    if (!cancelled.current && next !== displayName(job)) onSave(next);
   };
 
   return editing ? (
     <input
       autoFocus
+      aria-label="Job name"
       value={value}
+      onFocus={(e) => e.target.select()}
       onChange={(e) => setValue(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.target.blur();
-        if (e.key === "Escape") { setValue(job.name ?? ""); setEditing(false); }
+        if (e.key === "Escape") { cancelled.current = true; e.target.blur(); }
       }}
-      className="w-full rounded-md bg-zinc-950 border border-zinc-600 px-2 py-1 text-sm focus:outline-none focus:border-emerald-500"
+      className="w-full rounded-md bg-zinc-950 border border-zinc-600 px-2 py-0.5 font-medium focus:outline-none focus:border-emerald-500"
     />
   ) : (
-    <button
-      onClick={() => setEditing(true)}
-      title="Click to rename"
-      className={`w-full truncate rounded-md px-2 py-1 text-left hover:bg-zinc-800 ${
-        job.name ? "text-zinc-100" : "text-zinc-600 italic"}`}
-    >
-      {job.name || "Untitled — click to name"}
+    <button onClick={start} title="Click to rename"
+      className="block max-w-full truncate rounded-md px-2 py-0.5 -ml-2 text-left font-medium hover:bg-zinc-800">
+      {displayName(job)}
     </button>
   );
 }
 
+function RowMenu({ job, onRemove }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (e.key === "Escape" || (e.type === "mousedown" && !ref.current?.contains(e.target))) setOpen(false); };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", close);
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", close); };
+  }, [open]);
+
+  const item = "block w-full px-3 py-2 text-left text-sm hover:bg-zinc-800";
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <button onClick={() => setOpen((o) => !o)} aria-label={`More for ${displayName(job)}`} aria-expanded={open}
+        className="rounded-md p-1.5 text-zinc-500 hover:text-zinc-100 hover:bg-zinc-800">
+        <Icon name="more" />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-20 mt-1 w-40 overflow-hidden rounded-lg border border-zinc-700 bg-zinc-900 shadow-xl shadow-black/50">
+          {job.source_type === "url" && (
+            <a href={job.source} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={item}>
+              Open source ↗
+            </a>
+          )}
+          <button onClick={() => { setOpen(false); onRemove(); }} className={`${item} text-red-400`}>Delete job</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Action({ job, onRetry }) {
+  const { status, current, filesMissing } = job.progress;
+  const base = "shrink-0 w-24 rounded-lg px-3 py-1.5 text-center text-sm font-medium";
+  const quiet = `${base} border border-zinc-700 hover:border-zinc-500 hover:bg-zinc-800`;
+  const href = `#/jobs/${job.id}`;
+
+  if (status === "failed") return <button onClick={onRetry} className={quiet}>Retry</button>;
+  if (filesMissing) return <a href={href} className={quiet}>Fix</a>;
+  if (current === "review") return <a href={href} className={`${base} bg-amber-400 text-amber-950 hover:bg-amber-300`}>Review</a>;
+  return <a href={href} className={quiet}>{status === "active" ? "Watch" : "Open"}</a>;
+}
+
+function JobRow({ job, onRename, onRemove, onRetry }) {
+  const failed = job.progress.status === "failed";
+  const left = timeLeft(job);
+  return (
+    <li className="flex items-center gap-4 rounded-xl border border-zinc-800 bg-zinc-900 p-3 hover:border-zinc-700">
+      <a href={`#/jobs/${job.id}`} aria-label={`Open ${displayName(job)}`}
+        className="relative shrink-0 w-36 aspect-video overflow-hidden rounded-md">
+        <Thumb job={job} className="w-full h-full" />
+        {job.duration && (
+          <span className="absolute right-1 bottom-1 rounded bg-zinc-950 px-1 text-[11px]">{clock(job.duration)}</span>
+        )}
+      </a>
+      <div className="flex-1 min-w-0">
+        <NameCell job={job} onSave={onRename} />
+        <p className={`mt-0.5 truncate text-sm ${failed ? "text-red-400" : "text-zinc-400"}`}
+          title={failed ? errorSummary(job.error) : undefined}>
+          {describe(job)}{left && ` · ${left}`}
+        </p>
+        <MiniStrip progress={job.progress} className="mt-2.5 max-w-60" />
+      </div>
+      <Action job={job} onRetry={onRetry} />
+      <RowMenu job={job} onRemove={onRemove} />
+    </li>
+  );
+}
+
+function QuickCreate() {
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!url.trim()) return setError("Paste a video link first.");
+    setBusy(true); setError(null);
+    try { window.location.hash = `#/jobs/${(await api.create(url.trim())).id}`; }
+    catch (err) { setError(err.message); setBusy(false); }
+  };
+
+  return (
+    <form onSubmit={submit} className="mb-8">
+      <div className="flex gap-2">
+        <input value={url} onChange={(e) => { setUrl(e.target.value); setError(null); }}
+          aria-label="Video link" placeholder="Paste a video link to start a job"
+          className="flex-1 min-w-0 rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2 text-sm focus:outline-none focus:border-zinc-500" />
+        <button disabled={busy}
+          className="rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-5 py-2 text-sm font-medium">
+          {busy ? "Creating…" : "Create"}
+        </button>
+      </div>
+      {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+    </form>
+  );
+}
+
 export default function JobList() {
-  const [jobs, setJobs] = useState([]);
+  const [jobs, setJobs] = useState(null);
   const [error, setError] = useState(null);
 
   const load = () => api.jobs().then(setJobs).catch(() => {});
@@ -63,74 +156,46 @@ export default function JobList() {
     return () => clearInterval(t);
   }, []);
 
-  const remove = async (id) => {
-    if (!window.confirm(`Delete job ${id} and all its files?`)) return;
+  const act = async (fn) => {
     setError(null);
-    try { await api.remove(id); load(); }
-    catch (err) { setError(err.message); }
+    try { await fn(); } catch (err) { setError(err.message); }
+    load();
   };
-
-  const rename = async (id, name) => {
-    setJobs((js) => js.map((j) => (j.id === id ? { ...j, name } : j)));
-    setError(null);
-    try { await api.rename(id, name); }
-    catch (err) { setError(err.message); load(); }
+  const remove = (job) => {
+    if (window.confirm(`Delete "${displayName(job)}" and all its files?`)) act(() => api.remove(job.id));
+  };
+  const rename = (job, name) => {
+    setJobs((js) => js.map((j) => (j.id === job.id ? { ...j, name } : j)));
+    act(() => api.rename(job.id, name));
   };
 
   return (
     <div className="max-w-4xl mx-auto">
-      <h1 className="text-xl font-semibold mb-4">Jobs</h1>
+      <QuickCreate />
       {error && <p className="mb-3 text-sm text-red-400">{error}</p>}
 
-      <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-zinc-800 text-xs uppercase tracking-wide text-zinc-500">
-              <th className="px-4 py-3 text-left font-medium">Job ID</th>
-              <th className="px-4 py-3 text-left font-medium">Job Name</th>
-              <th className="px-4 py-3 text-left font-medium">Source</th>
-              <th className="px-4 py-3 text-left font-medium">Status</th>
-              <th className="px-4 py-3 text-center font-medium w-16">Delete</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-800">
-            {jobs.map((j) => (
-              <tr key={j.id} className="hover:bg-zinc-800/40">
-                <td className="px-4 py-3">
-                  <a href={`#/jobs/${j.id}`} className="font-mono hover:text-emerald-400">
-                    {j.id}
-                  </a>
-                </td>
-                <td className="px-4 py-3 max-w-xs">
-                  <NameCell job={j} onSave={(name) => rename(j.id, name)} />
-                </td>
-                <td className="px-4 py-3">
-                  <a href={j.source} target="_blank" rel="noreferrer"
-                    className="inline-block rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-400 hover:border-zinc-500 hover:text-zinc-100">
-                    Open source ↗
-                  </a>
-                </td>
-                <td className={`px-4 py-3 ${STATE_COLORS[j.state] ?? "text-zinc-400"}`}>
-                  {j.state}{j.failed_stage ? ` (${j.failed_stage})` : ""}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex justify-center">
-                    <button onClick={() => remove(j.id)} title="Delete job"
-                      className="rounded p-1.5 text-zinc-600 hover:text-red-600 hover:bg-red-950/40">
-                      <TrashIcon />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {!jobs.length && (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-zinc-500">No jobs yet.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {GROUPS.map(([label, match]) => {
+        const group = (jobs ?? []).filter((j) => match(j.progress));
+        return group.length > 0 && (
+          <section key={label} className="mb-8">
+            <h2 className="mb-2 text-sm text-zinc-400">{label} <span className="text-zinc-600">{group.length}</span></h2>
+            <ul className="space-y-2">
+              {group.map((j) => (
+                <JobRow key={j.id} job={j}
+                  onRename={(name) => rename(j, name)}
+                  onRemove={() => remove(j)}
+                  onRetry={() => act(() => api.retry(j.id))} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+
+      {jobs?.length === 0 && (
+        <p className="rounded-xl border border-dashed border-zinc-800 px-4 py-12 text-center text-zinc-500">
+          No jobs yet. Paste a link above to make your first clips.
+        </p>
+      )}
     </div>
   );
 }

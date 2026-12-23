@@ -3,6 +3,9 @@ import { api } from "../api/client.js";
 import { useJobStatus } from "../hooks/useJobStatus.js";
 import ClipEditor from "../components/ClipEditor.jsx";
 import CanvaHandoff from "./CanvaHandoff.jsx";
+import JobProgress from "../components/JobProgress.jsx";
+import MiniStrip from "../components/MiniStrip.jsx";
+import { displayName } from "../api/steps.js";
 
 const DOT = {
   approved: "bg-emerald-500",
@@ -35,49 +38,23 @@ export default function ClipReview({ jobId }) {
 
   if (!job) return <p className="text-zinc-500">Loading…</p>;
 
-  if (["awaiting_canva", "awaiting_canva_manual", "publishing", "published"].includes(job.state)) {
-    return <CanvaHandoff jobId={jobId} job={job} canva={data?.canva} />;
-  }
-
-  const reviewable = ["awaiting_review", "approved"].includes(job.state) && data?.cuts?.length;
-
-  const filesMissing = job.state === "awaiting_review" && data && !data.cuts;
-
-  const rebuild = async () => {
+  // Also covers failed jobs and jobs whose files are missing: the server picks where to resume
+  const retry = async () => {
     setError(null);
     try { await api.retry(jobId); } catch (e) { setError(e.message); }
   };
 
-  if (!reviewable) {
+  const pullingExports = job.state === "publishing" && job.progress.current === "export";
+  if (pullingExports || ["awaiting_canva", "awaiting_canva_manual", "published"].includes(job.state)) {
     return (
-      <div className="max-w-lg mx-auto mt-16 text-center">
-        <h1 className="font-mono text-lg">{jobId}</h1>
-        <p className="mt-2 text-2xl capitalize">{job.state.replace(/_/g, " ")}</p>
-        {job.error && <p className="mt-2 text-sm text-red-400">{job.error}</p>}
-        {job.state === "failed" && (
-          <button onClick={() => api.retry(jobId)}
-            className="mt-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-4 py-2 text-sm">
-            Retry from {job.failed_stage}
-          </button>
-        )}
-        {filesMissing && (
-          <>
-            <p className="mt-4 text-sm text-amber-400">
-              This job's files are missing from work/{jobId}. Restore that folder, or rebuild the clips.
-            </p>
-            <button onClick={rebuild}
-              className="mt-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-4 py-2 text-sm">
-              Rebuild from source
-            </button>
-          </>
-        )}
-        {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
-        {job.state !== "failed" && !filesMissing && (
-          <p className="mt-4 text-sm text-zinc-500 animate-pulse">Pipeline running…</p>
-        )}
-      </div>
+      <JobProgress job={job}>
+        <CanvaHandoff jobId={jobId} job={job} canva={data?.canva} />
+      </JobProgress>
     );
   }
+
+  const reviewable = job.state === "awaiting_review" && data?.cuts?.length;
+  if (!reviewable) return <JobProgress job={job} onRetry={retry} error={error} />;
 
   const cuts = data.cuts;
   const cut = cuts.find((c) => c.n === selN) ?? cuts[0];
@@ -86,9 +63,10 @@ export default function ClipReview({ jobId }) {
   return (
     <div className="max-w-[1500px] mx-auto">
       <div className="flex items-center justify-between mb-4">
-        <div>
-          <h1 className="text-xl font-semibold">Review candidates</h1>
-          <p className="text-sm text-zinc-500 font-mono">{jobId} · {job.state}</p>
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold truncate">{displayName(job)}</h1>
+          <p className="text-sm text-zinc-500">Review candidates · <span className="font-mono">{jobId}</span></p>
+          <MiniStrip progress={job.progress} className="mt-2 w-56" />
         </div>
         <div className="text-right">
           <button

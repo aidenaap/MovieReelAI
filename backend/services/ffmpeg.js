@@ -8,6 +8,8 @@ const BIN = /[\\/]/.test(raw)
   ? (path.isAbsolute(raw) ? raw : path.resolve(ROOT, raw))
   : raw;
 
+export const FFMPEG = BIN;
+
 export async function extractAudio(videoPath, wavPath) {
   await run(BIN, [
     "-y", "-i", videoPath,

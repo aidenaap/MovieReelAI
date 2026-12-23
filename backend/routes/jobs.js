@@ -59,7 +59,9 @@ router.get("/:id", (req, res) => {
 router.post("/:id/retry", (req, res) => {
   const job = Jobs.get(req.params.id);
   if (!job) return res.status(404).json({ error: "not found" });
-  if (job.state !== "failed") {
+  const filesMissing =
+    job.state === "awaiting_review" && !fs.existsSync(artifactPath(job.id, "cuts.json"));
+  if (job.state !== "failed" && !filesMissing) {
     return res.status(409).json({ error: "job is not in failed state" });
   }
   Jobs.requeue(job.id); // artifacts kept → completed stages skip on rerun

@@ -37,6 +37,8 @@ winget install DenoLand.Deno
 winget install Python.Python.3.12
 ```
 
+To skip installing FFmpeg and yt-dlp yourself, run `npm run setup` after `npm install`. It downloads both into `backend/bin`. Then uncomment the three `backend/bin` lines in `.env`.
+
 **macOS**
 
 ```bash
@@ -104,7 +106,7 @@ Open <http://localhost:5173>. The first job also downloads the speech model, so 
 
 Without Canva, the next screen lists your finished files, saved in `work/<job id>/clips/`. With Canva, see [below](#canva-optional).
 
-**Download as-is** on the New page saves a video as MP4 or MP3 without creating a job.
+**Download as-is** on the New page saves a video as MP4, MP3, 320 kbps MP3 or WAV without creating a job.
 
 ### Editor
 

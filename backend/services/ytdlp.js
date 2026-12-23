@@ -26,6 +26,7 @@ export async function download(url, destPath) {
     "--no-playlist",
     "--newline",
     "--no-part",
+    "--force-overwrites", // never resume leftovers from a failed attempt
     ...FFMPEG_ARGS,
     "-o", tmp,
     url

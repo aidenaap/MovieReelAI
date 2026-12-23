@@ -41,6 +41,13 @@ export default function ClipReview({ jobId }) {
 
   const reviewable = ["awaiting_review", "approved"].includes(job.state) && data?.cuts?.length;
 
+  const filesMissing = job.state === "awaiting_review" && data && !data.cuts;
+
+  const rebuild = async () => {
+    setError(null);
+    try { await api.retry(jobId); } catch (e) { setError(e.message); }
+  };
+
   if (!reviewable) {
     return (
       <div className="max-w-lg mx-auto mt-16 text-center">
@@ -53,7 +60,19 @@ export default function ClipReview({ jobId }) {
             Retry from {job.failed_stage}
           </button>
         )}
-        {!["failed"].includes(job.state) && (
+        {filesMissing && (
+          <>
+            <p className="mt-4 text-sm text-amber-400">
+              This job's files are missing from work/{jobId}. Restore that folder, or rebuild the clips.
+            </p>
+            <button onClick={rebuild}
+              className="mt-4 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-4 py-2 text-sm">
+              Rebuild from source
+            </button>
+          </>
+        )}
+        {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+        {job.state !== "failed" && !filesMissing && (
           <p className="mt-4 text-sm text-zinc-500 animate-pulse">Pipeline running…</p>
         )}
       </div>

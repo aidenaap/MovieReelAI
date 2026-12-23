@@ -33,7 +33,8 @@ process.on("uncaughtException", (err) => log.error("uncaughtException", err?.sta
 
 
 const port = process.env.PORT || 3001;
-app.listen(port, () => {
+// Local only: the API has no login, so never listen on the network
+app.listen(port, "127.0.0.1", () => {
   console.log(`backend listening on :${port}`);
   startWorker();
   backfillMeta().catch((err) => log.warn(`backfill: ${err.message}`));
